@@ -47,8 +47,10 @@ Good for: cleaning the keyboard, a curious cat or toddler, a long job you want t
 
 ```bash
 brew tap ThamerHussain/guardian https://github.com/ThamerHussain/guardian
-brew install --cask guardian
+brew install --cask ThamerHussain/guardian/guardian
 ```
+
+(Homebrew only accepts the short name `brew install --cask guardian` once you have run `brew trust ThamerHussain/guardian`.)
 
 Guardian is not notarized, so macOS blocks the first launch. Right-click it in Applications and choose **Open** (or allow it in System Settings → Privacy & Security). Or download `Guardian.dmg` from the [releases](https://github.com/ThamerHussain/guardian/releases) page and drag it to Applications.
 
