@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Guardian</string>
+    <key>CFBundleDisplayName</key>
+    <string>Guardian</string>
+    <key>CFBundleIdentifier</key>
+    <string>local.guardian.app</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleExecutable</key>
+    <string>Guardian</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleSignature</key>
+    <string>????</string>
+    <!-- Suppress Dock icon — this is a menu-bar-only app -->
+    <key>LSUIElement</key>
+    <true/>
+    <!-- Minimum macOS 14 (Sonoma); adjust down to 13 if needed -->
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <!-- Required for CGEventTap to intercept HID events -->
+    <key>NSAccessibilityUsageDescription</key>
+    <string>Guardian needs Accessibility access to block the keyboard and trackpad while locked.</string>
+    <!-- Required for Input Monitoring so the tap can actually suppress events -->
+    <key>NSInputMonitoringUsageDescription</key>
+    <string>Guardian only asks for Input Monitoring if macOS refuses to block the keyboard with Accessibility alone.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Guardian asks Amphetamine to keep your Mac awake while input is locked.</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>MIT License. See LICENSE.</string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+</dict>
+</plist>

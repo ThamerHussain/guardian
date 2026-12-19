@@ -1,0 +1,17 @@
+# Build products
+build/
+
+# macOS metadata
+.DS_Store
+._*
+
+# Temporary files
+*.swp
+*.o
+*~
+
+# Local documentation only (do not track on remote)
+docs/
+
+# Local signing certificate name (personal)
+.signing-identity
