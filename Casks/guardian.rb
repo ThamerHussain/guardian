@@ -1,13 +1,13 @@
 cask "guardian" do
-  version "1.0.0"
-  sha256 "60b99f21d70b75dde623339ebe6ca5f5da4f897b1f7553719d59e3a89a12710d"
+  version "1.1.0"
+  sha256 "ab66d0a7ae991ccef844a05fb64914556edba57d6200de7710736eca97b6a1f7"
 
   url "https://github.com/ThamerHussain/guardian/releases/download/v#{version}/Guardian.dmg"
   name "Guardian"
   desc "Lock the keyboard and trackpad with Touch ID unlock; the screen stays visible"
   homepage "https://github.com/ThamerHussain/guardian"
 
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
   depends_on arch: :arm64
 
   app "Guardian.app"
