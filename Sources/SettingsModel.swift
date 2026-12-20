@@ -2,6 +2,7 @@
 // The state behind the settings window.
 
 import AppKit
+import AVFoundation
 import SwiftUI
 
 @MainActor
@@ -22,6 +23,103 @@ final class SettingsViewModel: ObservableObject {
     }
     @Published var accentBrightness = AppSettings.accentBrightness {
         didSet { AppSettings.accentBrightness = accentBrightness }
+    }
+
+    // MARK: – Audit recording
+
+    /// While a preview forces values on screen, nothing is saved and nothing is asked of macOS.
+    private var previewing = false
+
+    @Published var auditEnabled = AppSettings.auditEnabled {
+        didSet {
+            guard !previewing, auditEnabled != oldValue else { return }
+            AppSettings.auditEnabled = auditEnabled
+            if auditEnabled { askForCapture() }
+            app?.menu.refresh()
+        }
+    }
+    @Published var auditVideo = AppSettings.auditVideo {
+        didSet { guard !previewing else { return }; AppSettings.auditVideo = auditVideo; askForCapture() }
+    }
+    @Published var auditVideoQuality = AppSettings.auditVideoQuality {
+        didSet { guard !previewing else { return }; AppSettings.auditVideoQuality = auditVideoQuality }
+    }
+    @Published var auditSnapshots = AppSettings.auditSnapshots {
+        didSet { guard !previewing else { return }; AppSettings.auditSnapshots = auditSnapshots }
+    }
+    @Published var auditSnapshotQuality = AppSettings.auditSnapshotQuality {
+        didSet { guard !previewing else { return }; AppSettings.auditSnapshotQuality = auditSnapshotQuality }
+    }
+    @Published var auditKeep = AppSettings.auditKeep {
+        didSet { guard !previewing else { return }; AppSettings.auditKeep = auditKeep }
+    }
+    @Published var auditCameraID = AppSettings.auditCameraID {
+        didSet { guard !previewing else { return }; AppSettings.auditCameraID = auditCameraID }
+    }
+    @Published var auditFolder = AppSettings.auditFolder
+    @Published var cameras: [CameraChoice] = []
+    @Published var cameraGranted = CaptureAccess.cameraGranted
+
+    var needsCamera: Bool { auditEnabled && (auditVideo || auditSnapshots) }
+    var captureSetupRows: Int { needsCamera && !cameraGranted ? 1 : 0 }
+
+    private var plannedFormat: CameraFormat? { Cameras.plannedFormat(cameraID: auditCameraID, quality: auditVideoQuality) }
+
+    var auditSummary: String {
+        var lines: [String] = []
+        if auditVideo {
+            lines.append(plannedFormat.map { "Video \($0.width)×\($0.height) @ \(Int($0.fps.rounded())) fps" } ?? "Video")
+        }
+        if auditSnapshots {
+            let size = Cameras.photoSize(cameraID: auditCameraID, videoQuality: auditVideoQuality, photoQuality: auditSnapshotQuality)
+                .map { " \($0.width)×\($0.height)" } ?? ""
+            lines.append("Photos\(size) · " + (auditSnapshotQuality == .highest ? "lossless PNG" : "JPEG"))
+        }
+        return lines.isEmpty ? "Nothing selected" : lines.joined(separator: "\n")
+    }
+
+    var videoNote: String {
+        guard let format = plannedFormat else { return "No camera found on this Mac." }
+        let mb = Int(AuditPlan.videoMBPerMinute(format, quality: auditVideoQuality).rounded())
+        return "\(format.label), up to about \(mb) MB per minute (less when the picture is still)."
+    }
+
+    var photoNote: String {
+        let pixels = plannedFormat?.pixels ?? 2_000_000
+        return "About \(String(format: "%.1f", AuditPlan.photoMB(pixels: pixels, quality: auditSnapshotQuality))) MB each, at most one every few seconds."
+    }
+
+    func loadCameras() { cameras = Cameras.choices }
+
+    /// Asks macOS for camera access right now, while the Guardian window is in front.
+    /// Never done during a lock: the prompt could not be clicked then.
+    func askForCapture() {
+        guard auditEnabled, !previewing else { return }
+        CaptureAccess.requestCamera { [weak self] in self?.refreshCapture() }
+    }
+
+    func refreshCapture() {
+        if cameraGranted != CaptureAccess.cameraGranted { cameraGranted = CaptureAccess.cameraGranted }
+    }
+
+    func grantCamera() {
+        if CaptureAccess.camera == .notDetermined { askForCapture() } else { CaptureAccess.openCameraPane() }
+    }
+
+    func showRecordings() { app?.showRecordings() }
+
+    func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Choose"
+        panel.message = "Where should Guardian save audit recordings?"
+        panel.directoryURL = auditFolder
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        AppSettings.auditFolder = url
+        auditFolder = url
     }
 
     // MARK: – Shortcut
@@ -63,6 +161,7 @@ final class SettingsViewModel: ObservableObject {
     func refreshLive() {
         let ax = Access.accessibility
         if axGranted != ax { axGranted = ax }
+        refreshCapture()
         if let lock = app?.lock {
             lock.syncAccess()
             if isLocked != lock.state.isLocked { isLocked = lock.state.isLocked }
@@ -74,6 +173,7 @@ final class SettingsViewModel: ObservableObject {
     func refresh() {
         shortcutLabel = AppSettings.lockShortcut.label
         launchAtLogin = LoginItem.isOn
+        auditFolder = AppSettings.auditFolder
         refreshLive()
     }
 
@@ -146,6 +246,11 @@ final class SettingsViewModel: ObservableObject {
         guard let preview = ProcessInfo.processInfo.environment["GUARDIAN_PREVIEW"] else { return }
         if preview == "setup" {
             axGranted = false
+        } else if preview == "audit" {
+            axGranted = true
+            previewing = true
+            auditEnabled = true
+            cameraGranted = true
         } else if ["locked", "ready", "picker", "record"].contains(preview) {
             axGranted = true
             if preview == "locked" { isLocked = true }

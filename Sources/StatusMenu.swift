@@ -45,6 +45,11 @@ final class StatusMenu {
         login.state = LoginItem.isOn ? .on : .off
         menu.addItem(login)
 
+        if AppSettings.auditEnabled {
+            menu.addItem(.separator())
+            menu.addItem(action("Show Audit Recordings", #selector(AppController.showRecordings)))
+        }
+
         menu.addItem(.separator())
         menu.addItem(action("Settings…", #selector(AppController.openSettings), key: ","))
         menu.addItem(.separator())

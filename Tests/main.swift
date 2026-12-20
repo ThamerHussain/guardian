@@ -55,5 +55,43 @@ AppSettings.lockShortcut = Shortcut(keyCode: 0x11, modifiers: Shortcut.Modifier.
 check(AppSettings.lockShortcut == Shortcut(keyCode: 0x11, modifiers: Shortcut.Modifier.control), "shortcut survives a save")
 AppSettings.lockShortcut = saved
 
+// MARK: – Audit recording
+
+let sample = [
+    CameraFormat(width: 1552, height: 1552, fps: 30), CameraFormat(width: 1760, height: 1328, fps: 30),
+    CameraFormat(width: 1328, height: 1760, fps: 30), CameraFormat(width: 1920, height: 1080, fps: 30),
+    CameraFormat(width: 1080, height: 1920, fps: 30), CameraFormat(width: 1280, height: 720, fps: 30),
+    CameraFormat(width: 640, height: 480, fps: 30)
+]
+check(AuditPlan.pick(from: sample, quality: .highest) == CameraFormat(width: 1760, height: 1328, fps: 30), "highest: biggest landscape format, not the square or portrait crops")
+check(AuditPlan.pick(from: sample, quality: .high) == CameraFormat(width: 1920, height: 1080, fps: 30), "high: 1080p class")
+check(AuditPlan.pick(from: sample, quality: .standard) == CameraFormat(width: 1280, height: 720, fps: 30), "standard: 720p class")
+check(AuditPlan.pick(from: sample, quality: .low) == CameraFormat(width: 640, height: 480, fps: 30), "low: 480p class")
+check(AuditPlan.pick(from: [], quality: .highest) == nil, "no formats, no pick")
+check(AuditPlan.pick(from: [CameraFormat(width: 1920, height: 1080, fps: 24), CameraFormat(width: 1920, height: 1080, fps: 60)], quality: .highest)?.fps == 60, "faster frame rate wins at equal size")
+check(CameraFormat(width: 1920, height: 1080, fps: 240).fps == 60, "frame rate is capped at 60")
+check(AuditPlan.pick(from: [CameraFormat(width: 4000, height: 3000, fps: 30)], quality: .low)?.width == 4000, "if nothing fits a level, the smallest available is used")
+check(AuditPlan.pick(from: [CameraFormat(width: 1080, height: 1920, fps: 30)], quality: .highest)?.height == 1920, "portrait-only cameras still work")
+
+let day = Date(timeIntervalSince1970: 1_800_000_000)
+let name = AuditPlan.folderName(for: day)
+check(name.hasPrefix("Guardian 20"), "folder name has the Guardian prefix")
+check(AuditPlan.date(fromFolderName: name) == day, "folder name round-trips to the same moment")
+check(AuditPlan.date(fromFolderName: "Holiday photos") == nil, "foreign folders are not recognised")
+let folders = [AuditPlan.folderName(for: day.addingTimeInterval(-40 * 86_400)), AuditPlan.folderName(for: day.addingTimeInterval(-3 * 86_400)), "Holiday photos", "Guardian notes"]
+check(AuditPlan.expired(folders: folders, keepDays: 30, now: day) == [folders[0]], "retention deletes only old Guardian folders")
+check(AuditPlan.expired(folders: folders, keepDays: 0, now: day).isEmpty, "keep forever deletes nothing")
+check(AuditPlan.expired(folders: ["Holiday photos"], keepDays: 7, now: day).isEmpty, "retention never touches other folders")
+check(AuditPlan.videoFileName(segment: 1) == "video.mov" && AuditPlan.videoFileName(segment: 2) == "video-2.mov", "video segment names")
+check(AuditPlan.photoFileName(attempt: 3, ext: "heic") == "attempt-03.heic", "photo names are zero padded")
+let big = CameraFormat(width: 1760, height: 1328, fps: 30)
+check(AuditPlan.videoMBPerMinute(big, quality: .highest) > AuditPlan.videoMBPerMinute(big, quality: .low), "better quality means bigger files")
+check(AppSettings.auditEnabled == false || ProcessInfo.processInfo.environment["GUARDIAN_TEST_KEEP_PREFS"] != nil, "audit recording is off by default")
+check(AppSettings.auditVideoQuality == .highest && AppSettings.auditSnapshotQuality == .highest, "all qualities default to the highest")
+check(AppSettings.auditFolder.path.hasSuffix("Movies/Guardian"), "default recordings folder is ~/Movies/Guardian")
+AppSettings.auditVideoQuality = .standard
+check(AppSettings.auditVideoQuality == .standard, "a quality choice survives a save")
+AppSettings.auditVideoQuality = .highest
+
 print(failures == 0 ? "PASS  \(count) checks" : "\(failures) of \(count) checks failed")
 exit(failures == 0 ? 0 : 1)

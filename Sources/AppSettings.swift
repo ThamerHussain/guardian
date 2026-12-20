@@ -51,6 +51,45 @@ enum AppSettings {
         }
     }
 
+    // MARK: – Audit recording (all off by default; nothing is recorded until the user turns it on)
+
+    static var auditEnabled: Bool {
+        get { flag(Key.auditEnabled, default: false) }
+        set { defaults.set(newValue, forKey: Key.auditEnabled) }
+    }
+    static var auditVideo: Bool {
+        get { flag(Key.auditVideo, default: true) }
+        set { defaults.set(newValue, forKey: Key.auditVideo) }
+    }
+    static var auditVideoQuality: VideoQuality {
+        get { choice(Key.auditVideoQuality, default: .highest) }
+        set { defaults.set(newValue.rawValue, forKey: Key.auditVideoQuality) }
+    }
+    static var auditSnapshots: Bool {
+        get { flag(Key.auditSnapshots, default: true) }
+        set { defaults.set(newValue, forKey: Key.auditSnapshots) }
+    }
+    static var auditSnapshotQuality: SnapshotQuality {
+        get { choice(Key.auditSnapshotQuality, default: .highest) }
+        set { defaults.set(newValue.rawValue, forKey: Key.auditSnapshotQuality) }
+    }
+    static var auditKeep: KeepFor {
+        get { defaults.object(forKey: Key.auditKeep) == nil ? .forever : (KeepFor(rawValue: defaults.integer(forKey: Key.auditKeep)) ?? .forever) }
+        set { defaults.set(newValue.rawValue, forKey: Key.auditKeep) }
+    }
+    /// nil = the best built-in camera.
+    static var auditCameraID: String? {
+        get { defaults.string(forKey: Key.auditCameraID) }
+        set { defaults.set(newValue, forKey: Key.auditCameraID) }
+    }
+    /// Where recordings go. Defaults to ~/Movies/Guardian.
+    static var auditFolder: URL {
+        get { defaults.string(forKey: Key.auditFolder).map { URL(fileURLWithPath: $0, isDirectory: true) } ?? AuditPlan.defaultFolder }
+        set { defaults.set(newValue.path, forKey: Key.auditFolder) }
+    }
+    static var auditFolderIsDefault: Bool { defaults.string(forKey: Key.auditFolder) == nil }
+    static func resetAuditFolder() { defaults.removeObject(forKey: Key.auditFolder) }
+
     // MARK: – Storage
 
     private enum Key {
@@ -62,12 +101,28 @@ enum AppSettings {
         static let shortcutMods = "lockShortcutMods"
         static let oldShortcutCode = "keyboardUnlockKeyCode"
         static let oldShortcutMods = "keyboardUnlockKeyMods"
+        static let auditEnabled = "auditEnabled"
+        static let auditVideo = "auditVideo"
+        static let auditVideoQuality = "auditVideoQuality"
+        static let auditSnapshots = "auditSnapshots"
+        static let auditSnapshotQuality = "auditSnapshotQuality"
+        static let auditKeep = "auditKeepDays"
+        static let auditCameraID = "auditCameraID"
+        static let auditFolder = "auditFolder"
     }
 
     private static var defaults: UserDefaults { .standard }
 
     private static func unit(_ key: String) -> Double? {
         defaults.object(forKey: key) == nil ? nil : min(1, max(0, defaults.double(forKey: key)))
+    }
+
+    private static func flag(_ key: String, default value: Bool) -> Bool {
+        defaults.object(forKey: key) == nil ? value : defaults.bool(forKey: key)
+    }
+
+    private static func choice<T: RawRepresentable>(_ key: String, default value: T) -> T where T.RawValue == String {
+        defaults.string(forKey: key).flatMap(T.init(rawValue:)) ?? value
     }
 
     private static func integer(_ key: String) -> Int? {

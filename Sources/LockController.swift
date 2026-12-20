@@ -25,8 +25,13 @@ final class LockController {
     private(set) var state: GuardState = .ready {
         didSet {
             guard state != oldValue else { return }
-            if state.isLocked { KeepAwake.shared.begin() }
-            else if oldValue.isLocked { KeepAwake.shared.end() }
+            if state.isLocked {
+                KeepAwake.shared.begin()
+                AuditRecorder.shared.begin()
+            } else if oldValue.isLocked {
+                KeepAwake.shared.end()
+                AuditRecorder.shared.end()
+            }
             onChange?(state)
         }
     }
@@ -68,6 +73,7 @@ final class LockController {
     /// Shows the Touch ID sheet and unlocks if it succeeds. One sheet at a time.
     func requestUnlock() {
         guard state.isLocked else { return }
+        AuditRecorder.shared.snapshot()
         UnlockAuthenticator.shared.authenticate(reason: "Unlock Guardian") { [weak self] success in
             guard success, let self, self.state.isLocked else { return }
             self.release()
@@ -84,6 +90,7 @@ final class LockController {
     func rearm() {
         guard state.isLocked else { return }
         log.info("Re-arming after wake")
+        AuditRecorder.shared.resumeAfterWake()
         blocker.stop()
         do { try blocker.start() } catch {
             log.error("Could not re-arm: \(error.localizedDescription)")

@@ -35,6 +35,7 @@ mkdir -p "$MACOS" "$CONTENTS/Resources"
 SWIFT_SOURCES=(
   "$SRC/Shortcut.swift"
   "$SRC/GuardState.swift"
+  "$SRC/AuditPlan.swift"
   "$SRC/AppSettings.swift"
   "$SRC/AppInfo.swift"
   "$SRC/Access.swift"
@@ -43,17 +44,24 @@ SWIFT_SOURCES=(
   "$SRC/InputBlocker.swift"
   "$SRC/UnlockAuthenticator.swift"
   "$SRC/KeepAwake.swift"
+  "$SRC/AuditRecorder.swift"
   "$SRC/LockController.swift"
   "$SRC/Theme.swift"
   "$SRC/MenuBarIcon.swift"
   "$SRC/StatusMenu.swift"
   "$SRC/SettingsModel.swift"
+  "$SRC/AuditOptionsView.swift"
   "$SRC/SettingsWindowController.swift"
   "$SRC/AppController.swift"
   "$SRC/main.swift"
 )
 echo "▶  Compiling Swift sources…"
+SHIELD_OBJ="$BUILD/ExceptionShield.o"
+clang -fobjc-arc -O2 -c "$SRC/ExceptionShield.m" \
+  -isysroot "$SDK" -target "arm64-apple-macos${MACOS_VER}" \
+  -o "$SHIELD_OBJ"
 swiftc \
+  -import-objc-header "$SRC/ExceptionShield.h" \
   -sdk "$SDK" \
   -target "arm64-apple-macos${MACOS_VER}" \
   -O \
@@ -64,13 +72,18 @@ swiftc \
   -framework SwiftUI \
   -framework ServiceManagement \
   -framework LocalAuthentication \
+  -framework AVFoundation \
+  -framework CoreMedia \
+  -framework CoreImage \
   "${SWIFT_SOURCES[@]}" \
+  "$SHIELD_OBJ" \
   -o "$MACOS/Guardian"
+rm -f "$SHIELD_OBJ"
 
 echo "▶  Copying resources…"
 cp "$RES/Info.plist" "$CONTENTS/Info.plist"
 
-plutil -replace CFBundleShortVersionString -string "${APP_VERSION:-1.0.0}" "$CONTENTS/Info.plist"
+plutil -replace CFBundleShortVersionString -string "${APP_VERSION:-1.1.0}" "$CONTENTS/Info.plist"
 
 if [[ -f "$RES/AppIcon.icns" ]]; then
   cp "$RES/AppIcon.icns" "$CONTENTS/Resources/AppIcon.icns"

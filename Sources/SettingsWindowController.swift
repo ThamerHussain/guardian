@@ -6,9 +6,20 @@ import SwiftUI
 
 // MARK: – Settings Window Controller
 
+/// Keeps the window from being dragged smaller than its content needs. The hosting view resets the
+/// window's own minimum size whenever it lays out, so the limit is enforced here instead.
+final class WindowMinimum: NSObject, NSWindowDelegate {
+    var minSize = NSSize(width: 380, height: 560)
+
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        NSSize(width: max(frameSize.width, minSize.width), height: max(frameSize.height, minSize.height))
+    }
+}
+
 final class SettingsWindowController: NSWindowController {
 
     let viewModel: SettingsViewModel
+    let minimum = WindowMinimum()
 
     convenience init() {
         let vm = SettingsViewModel()
@@ -39,6 +50,7 @@ final class SettingsWindowController: NSWindowController {
     init(window: NSWindow, viewModel: SettingsViewModel) {
         self.viewModel = viewModel
         super.init(window: window)
+        window.delegate = minimum
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -49,6 +61,7 @@ final class SettingsWindowController: NSWindowController {
 private struct SettingsView: View {
     @ObservedObject var vm: SettingsViewModel
     @State private var showPicker = ProcessInfo.processInfo.environment["GUARDIAN_PREVIEW"] == "picker"
+    @State private var showAudit = ProcessInfo.processInfo.environment["GUARDIAN_PREVIEW"] == "audit"
 
     private var style: AccentStyle { AccentStyle(hue: vm.accentHue, saturation: vm.accentSaturation, brightness: vm.accentBrightness) }
     private var accent: Color { style.color }
@@ -59,15 +72,9 @@ private struct SettingsView: View {
     /// Locked looks the same colour family, just brighter, so the whole UI follows the accent.
     private var tint: Color { accent }
 
-    /// Height the content needs so nothing is squeezed. Grows with whatever is currently shown.
-    private var requiredHeight: CGFloat {
-        var h: CGFloat = 486
-        if needsSetup { h += 52 }
-        if vm.loginNeedsApproval { h += 40 }
-        if vm.isRecording { h += 70 }
-        if vm.shortcutMessage != nil { h += 22 }
-        return h
-    }
+    /// The height the content really needs at the current width, measured from a hidden copy of the layout.
+    /// The window never goes below this, so nothing can be squeezed, clipped or cut with an ellipsis.
+    @State private var measuredHeight: CGFloat = 0
 
     private var stateWord: String {
         if vm.isLocked { return "Locked" }
@@ -85,55 +92,7 @@ private struct SettingsView: View {
             RadialGradient(colors: [tint.opacity(0.14), .clear],
                            center: UnitPoint(x: 0.5, y: 0.34), startRadius: 0, endRadius: 340)
                 .ignoresSafeArea()
-            VStack(spacing: 0) {
-                Text("GUARDIAN")
-                    .font(Neon.rounded(11, .semibold))
-                    .tracking(5)
-                    .foregroundColor(accent.opacity(0.9))
-                    .padding(.top, 38)
-
-                Spacer(minLength: 8)
-
-                Button { vm.toggleLock() } label: {
-                    LockMark(locked: vm.isLocked, tint: tint, tint2: accent2)
-                }
-                .buttonStyle(.plain)
-                .disabled(needsSetup && !vm.isLocked)
-
-                Text(stateWord)
-                    .font(.system(size: 30, weight: .light, design: .rounded))
-                    .foregroundColor(Neon.text)
-                    .padding(.top, 16)
-                Text(stateDetail)
-                    .font(Neon.rounded(12, .regular))
-                    .foregroundColor(style.muted)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 4)
-
-                Spacer(minLength: 8)
-
-                VStack(spacing: 12) {
-                    if needsSetup { permissions }
-                    shortcut
-                    Divider().overlay(accent.opacity(0.16))
-                    OptionRow(title: "Launch on startup", isOn: $vm.launchAtLogin)
-                    if vm.loginNeedsApproval {
-                        HStack(spacing: 8) {
-                            Text("Approve Guardian in System Settings → General → Login Items.")
-                                .font(Neon.rounded(11, .regular)).foregroundColor(style.muted)
-                            Spacer(minLength: 4)
-                            Button("Open") { vm.openLoginItems() }
-                                .buttonStyle(PillButtonStyle())
-                        }
-                    }
-                }
-                .padding(.horizontal, 28)
-
-                footer
-                    .padding(.horizontal, 28)
-                    .padding(.top, 18)
-                    .padding(.bottom, 16)
-            }
+            column(measuring: false)
 
             Button { showPicker.toggle() } label: { AccentDot(color: accent) }
                 .buttonStyle(.plain)
@@ -155,7 +114,18 @@ private struct SettingsView: View {
         .animation(.easeInOut(duration: 0.25), value: vm.accentHue)
         .animation(.easeInOut(duration: 0.25), value: style)
         .frame(minWidth: 380)
-        .background(WindowFit(minHeight: requiredHeight))
+        .background(
+            column(measuring: true)
+                .fixedSize(horizontal: false, vertical: true)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .background(GeometryReader { proxy in
+                    Color.clear.preference(key: ContentHeightKey.self, value: proxy.size.height)
+                })
+        )
+        .onPreferenceChange(ContentHeightKey.self) { measuredHeight = $0 }
+        .background(WindowFit(minHeight: measuredHeight > 0 ? measuredHeight : 560))
         .onAppear {
             vm.refresh(); vm.startMonitoring()
             if ProcessInfo.processInfo.environment["GUARDIAN_PREVIEW"] == "record" {
@@ -168,6 +138,61 @@ private struct SettingsView: View {
 
     // MARK: Pieces
 
+    private func column(measuring: Bool) -> some View {
+        VStack(spacing: 0) {
+            Text("GUARDIAN")
+                .font(Neon.rounded(11, .semibold))
+                .tracking(5)
+                .foregroundColor(accent.opacity(0.9))
+                .padding(.top, 38)
+
+            Spacer(minLength: 8)
+
+            Button { vm.toggleLock() } label: {
+                LockMark(locked: vm.isLocked, tint: tint, tint2: accent2)
+            }
+            .buttonStyle(.plain)
+            .disabled(needsSetup && !vm.isLocked)
+
+            Text(stateWord)
+                .font(.system(size: 30, weight: .light, design: .rounded))
+                .foregroundColor(Neon.text)
+                .padding(.top, 16)
+            Text(stateDetail)
+                .font(Neon.rounded(12, .regular))
+                .foregroundColor(style.muted)
+                .multilineTextAlignment(.center)
+                .padding(.top, 4)
+
+            Spacer(minLength: 8)
+
+            VStack(spacing: 12) {
+                if needsSetup { permissions }
+                shortcut
+                Divider().overlay(accent.opacity(0.16))
+                OptionRow(title: "Launch on startup", isOn: $vm.launchAtLogin)
+                Divider().overlay(accent.opacity(0.16))
+                auditRow(measuring: measuring)
+                if vm.loginNeedsApproval {
+                    HStack(spacing: 8) {
+                        Text("Approve Guardian in System Settings → General → Login Items.")
+                            .font(Neon.rounded(11, .regular)).foregroundColor(style.muted)
+                        Spacer(minLength: 4)
+                        Button("Open") { vm.openLoginItems() }
+                            .buttonStyle(PillButtonStyle())
+                    }
+                }
+            }
+            .padding(.horizontal, 28)
+
+            footer
+                .padding(.horizontal, 28)
+                .padding(.top, 18)
+                .padding(.bottom, 16)
+        }
+    }
+
+
     private var permissions: some View {
         VStack(spacing: 10) {
             PermissionRow(title: "Accessibility", granted: vm.axGranted) {
@@ -175,6 +200,34 @@ private struct SettingsView: View {
                 Access.openAccessibilityPane()
             }
             Divider().overlay(accent.opacity(0.16))
+        }
+    }
+
+    private func auditRow(measuring: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Text("Audit recording").font(Neon.rounded(13, .regular)).foregroundColor(Neon.text)
+                Spacer(minLength: 6)
+                if vm.auditEnabled {
+                    Button("Options") { showAudit.toggle() }
+                        .buttonStyle(PillButtonStyle())
+                        .popover(isPresented: measuring ? .constant(false) : $showAudit, arrowEdge: .bottom) {
+                            AuditOptions(vm: vm)
+                                .environment(\.accent, accent)
+                                .environment(\.onAccent, style.onAccent)
+                                .environment(\.muted, style.muted)
+                        }
+                }
+                Toggle("Audit recording", isOn: $vm.auditEnabled)
+                    .labelsHidden()
+                    .toggleStyle(AccentSwitchStyle())
+            }
+            Text(vm.auditEnabled ? vm.auditSummary : "Camera video and photos, saved on this Mac while locked")
+                .font(Neon.rounded(11, .regular)).foregroundColor(style.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            if vm.needsCamera && !vm.cameraGranted {
+                PermissionRow(title: "Camera", granted: false) { vm.grantCamera() }
+            }
         }
     }
 
@@ -199,13 +252,15 @@ private struct SettingsView: View {
         }
     }
 
+    private var allPermissionsGranted: Bool { !needsSetup && !(vm.needsCamera && !vm.cameraGranted) }
+
     private var footer: some View {
         HStack(alignment: .center) {
             HStack(spacing: 6) {
-                Image(systemName: needsSetup ? "exclamationmark.circle" : "checkmark.circle")
+                Image(systemName: allPermissionsGranted ? "checkmark.circle" : "exclamationmark.circle")
                     .font(.system(size: 11))
                     .foregroundColor(accent)
-                Text(needsSetup ? "Permission missing" : "Permission granted")
+                Text(allPermissionsGranted ? "Permission granted" : "Permission missing")
                     .font(Neon.rounded(11, .regular))
                     .foregroundColor(style.muted)
             }
@@ -222,86 +277,76 @@ private struct SettingsView: View {
 
 /// Keeps the window's minimum height equal to what the content needs, and grows the window
 /// (keeping its top edge) if it is currently shorter, so the footer is never squeezed.
+private struct ContentHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 private struct WindowFit: NSViewRepresentable {
     var minHeight: CGFloat
 
     final class Coordinator {
-        var lastMin: CGFloat = 0
-        /// The window's height before we grew it for extra content, so we can give it back exactly.
-        var heightBeforeGrow: CGFloat?
+        /// The height we last gave the window.
+        var lastSet: CGFloat?
+        /// The height the user dragged the window to. Nil means the window simply follows what the content needs.
+        var userHeight: CGFloat?
+        var animating = false
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeNSView(context: Context) -> NSView { NSView() }
+    func makeNSView(context: Context) -> NSView { AttachNotifyingView() }
+
+    /// Tells us when the view reaches its window. A static screen is only laid out once, before the window
+    /// exists, so without this the minimum size would never be applied to it.
+    final class AttachNotifyingView: NSView {
+        var onAttach: (() -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { DispatchQueue.main.async { [weak self] in self?.onAttach?() } }
+        }
+    }
 
     func updateNSView(_ view: NSView, context: Context) {
         let coordinator = context.coordinator
-        DispatchQueue.main.async {
-            guard let window = view.window else { return }
-            let previous = coordinator.lastMin
-            coordinator.lastMin = minHeight
-            let minSize = NSSize(width: 380, height: minHeight)
-            let current = window.contentRect(forFrameRect: window.frame).height
+        let apply: () -> Void = { [weak view] in
+            guard let view, let window = view.window else { return }
+            // The real layout starts below the title bar, so that strip counts towards the height it needs.
+            let titleBar = max(0, window.frame.height - window.contentLayoutRect.height)
+            let needed = minHeight + titleBar
+            (window.delegate as? WindowMinimum)?.minSize = NSSize(width: 380, height: needed)
+            guard !window.inLiveResize else { return }
 
-            // Grow if too short, remembering the size it had. Shrink back to that size (never below the
-            // new minimum) only if the window is still sitting at the size we grew it to, so a manual
-            // resize is respected.
-            let target: CGFloat?
-            if current < minHeight {
-                if coordinator.heightBeforeGrow == nil { coordinator.heightBeforeGrow = current }
-                target = minHeight
-            } else if let restore = coordinator.heightBeforeGrow, previous > minHeight, abs(current - previous) < 2 {
-                let back = max(minHeight, restore)
-                target = back
-                if back <= restore { coordinator.heightBeforeGrow = nil }
-            } else {
-                if abs(current - previous) >= 2 { coordinator.heightBeforeGrow = nil }   // the user resized it
-                target = nil
+            let current = window.contentRect(forFrameRect: window.frame).height
+            let firstTime = coordinator.lastSet == nil
+            // Moved by the user since we last placed it? Then their height is the one to keep.
+            if !coordinator.animating, let last = coordinator.lastSet, abs(current - last) >= 2 {
+                coordinator.userHeight = current
             }
-            guard let target, abs(target - current) >= 0.5 else {
-                window.contentMinSize = minSize
-                return
-            }
+            // Each state gets exactly the height its content needs, unless the user chose a taller window.
+            let target = max(needed, coordinator.userHeight ?? needed)
+            coordinator.lastSet = target
+            guard abs(target - current) >= 0.5 else { return }
 
             var frame = window.frame
             let delta = target - current
             frame.size.height += delta
             frame.origin.y -= delta
+            guard !firstTime else { window.setFrame(frame, display: true); return }
 
-            guard previous != 0 else {                 // first layout: no animation
-                window.setFrame(frame, display: true)
-                window.contentMinSize = minSize
-                return
-            }
-            // Raising the minimum first would make the window jump, so lower it before a
-            // shrink and raise it only after a grow has finished.
-            if delta < 0 { window.contentMinSize = minSize }
+            coordinator.animating = true
             NSAnimationContext.runAnimationGroup({ context in
                 context.duration = 0.3
                 context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 window.animator().setFrame(frame, display: true)
             }, completionHandler: {
-                window.contentMinSize = minSize
+                coordinator.animating = false
             })
         }
+        (view as? AttachNotifyingView)?.onAttach = apply
+        DispatchQueue.main.async(execute: apply)
     }
 }
 
 // MARK: – Rows
-
-private struct OptionRow: View {
-    let title: String
-    @Binding var isOn: Bool
-
-    var body: some View {
-        HStack {
-            Text(title).font(Neon.rounded(13, .regular)).foregroundColor(Neon.text)
-            Spacer()
-            Toggle(title, isOn: $isOn)
-                .labelsHidden()
-                .toggleStyle(AccentSwitchStyle())
-        }
-    }
-}
 
 private struct PermissionRow: View {
     let title: String

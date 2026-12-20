@@ -6,6 +6,7 @@ OUT="$(mktemp -d)/guardian-tests"
 swiftc -o "$OUT" \
   "$ROOT/Sources/Shortcut.swift" \
   "$ROOT/Sources/GuardState.swift" \
+  "$ROOT/Sources/AuditPlan.swift" \
   "$ROOT/Sources/AppSettings.swift" \
   "$ROOT/Tests/main.swift"
 "$OUT"

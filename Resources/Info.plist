@@ -11,7 +11,7 @@
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.1.0</string>
     <key>CFBundleExecutable</key>
     <string>Guardian</string>
     <key>CFBundlePackageType</key>
@@ -32,6 +32,8 @@
     <!-- Required for Input Monitoring so the tap can actually suppress events -->
     <key>NSInputMonitoringUsageDescription</key>
     <string>Guardian only asks for Input Monitoring if macOS refuses to block the keyboard with Accessibility alone.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Guardian records from the camera while your input is locked, only if you turn on audit recording. Recordings stay on this Mac.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>Guardian asks Amphetamine to keep your Mac awake while input is locked.</string>
     <key>NSHumanReadableCopyright</key>

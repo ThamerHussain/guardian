@@ -37,8 +37,9 @@ Good for: cleaning the keyboard, a curious cat or toddler, a long job you want t
 | **Password fallback** | Only if Touch ID is unavailable or locked out (5 bad fingers). The lock can never become permanent. |
 | **Stays awake** | Locking starts an [Amphetamine](https://apps.apple.com/app/amphetamine/id937984704) session (display sleep and screen saver prevented) and ends it on unlock. Falls back to a native power assertion if Amphetamine isn't installed. |
 | **Sleep/wake safe** | The lock is re-armed with the same mode after the Mac wakes. |
+| **Audit recording** | Optional and off by default. While locked, records the camera and takes a full-size photo on every unlock attempt, all saved on this Mac. See [Audit recording](#audit-recording). |
 | **Your colour** | The accent colour is yours to pick from the dot in the window corner. |
-| **Tiny UI** | One window: a big lock, the shortcut, and Launch on startup. Static, so it uses no CPU when idle. The menu-bar padlock matches your other menu-bar icons while unlocked (open, white or black). It swings shut and turns red when you lock. |
+| **Tiny UI** | One window: a big lock, the shortcut, Launch on startup and the audit switch. It is always sized to fit what it shows. Static, so it uses no CPU when idle. The menu-bar padlock matches your other menu-bar icons while unlocked (open, white or black). It swings shut and turns red when you lock. |
 | **Private by design** | No network code, no updater, no telemetry. Key codes are compared, never stored. |
 
 ## Install
@@ -91,6 +92,29 @@ First run:
 | Unlock | Press any key or click, then touch the sensor |
 | Change the shortcut | **Change** next to Shortcut (conflicts are rejected, the old shortcut is kept) |
 
+## Audit recording
+
+Off by default. Turn it on with the switch under **Audit recording**, then open **Options**.
+
+| Option | Choices |
+|---|---|
+| **Video** | On or off. Quality: Highest available (default), High (up to 1080p), Standard (720p), Low (480p). Highest uses the largest picture and the fastest frame rate the camera offers (up to 60 fps), in HEVC at a near-transparent quality. The format is applied after the camera starts and the frame rate is pinned, so a dim room does not slow the video down. |
+| **Photo on each unlock attempt** | One still each time someone presses a key or clicks while locked, at the largest size the camera offers. Highest saves it as a lossless PNG (no compression); Standard saves a smaller JPEG. At most one every few seconds and 100 per lock. |
+| **Camera** | Automatic (the best built-in camera) or any camera macOS lists, including external ones. |
+| **Keep recordings** | Forever (default), or delete after 7, 30 or 90 days. Only folders Guardian made are ever deleted. |
+| **Saved in** | `~/Movies/Guardian` by default. **Show** reveals it in Finder, **Change…** picks another folder. |
+
+Each lock makes one folder, for example `Guardian 2026-12-20 15-30-12`, holding `video.mov` and `attempt-01.png`, `attempt-02.png` and so on. Video is written in 4-second fragments, so a force restart still leaves a playable file. Video and photos are mirrored like a mirror or a video call, so what is on your right stays on the right.
+
+Sizes at the best quality, measured on a MacBook Pro: about 8 Mbit/s of 1760×1328 30 fps video at Highest (roughly 62 MB a minute, 3.7 GB an hour), about 25 MB a minute at High, and about 2 MB per lossless photo. Video is nearly all of the size, and it varies with the scene. Other cameras differ: Guardian reads what each Mac offers when it records.
+
+- **The camera light stays on while recording, and macOS cannot hide it.** Only record people who know about it. Rules on recording others differ by country.
+- **Guardian never records sound.** There is no audio code and no microphone permission in it, by design.
+- Camera access is asked for when you switch the feature on, never while locked. If access is missing, the lock still works and nothing is recorded.
+- Nothing leaves your Mac. Guardian has no network code.
+- A recording is a plain file in your account. Anyone who can open your account can open it. Use FileVault.
+- Recording skips video if less than 2 GB is free.
+
 ## How it works
 
 ```
@@ -109,6 +133,7 @@ Touch ID runs in the Secure Enclave, so it works even though the event tap is bl
 - Nothing runs on the login screen, so it can't lock input before you log in.
 - Touch ID needs your password after a restart and after 48 hours without unlocking. The prompt then falls back to the password.
 - Closing the lid still sleeps the Mac unless you're on an external display and power.
+- Audit recording needs a camera. A Mac mini or Mac Studio without one has nothing to record unless you plug one in.
 - External mice are blocked too.
 
 ## Troubleshooting
@@ -122,7 +147,7 @@ Touch ID runs in the Secure Enclave, so it works even though the event tap is bl
 
 ## Security notes
 
-- Needs **Accessibility** (and, only if macOS refuses without it, Input Monitoring) and runs unsandboxed (an active event tap can't be sandboxed). Read the source before granting it, and build it yourself rather than running a binary from somewhere else.
+- Needs **Accessibility** (and, only if macOS refuses without it, Input Monitoring) and runs unsandboxed (an active event tap can't be sandboxed). Camera access is requested only if you turn Audit recording on. Guardian never asks for the microphone. Read the source before granting any of them, and build it yourself rather than running a binary from somewhere else.
 - The app is not notarized. It is ad-hoc signed unless you provide your own certificate in `.signing-identity`.
 - This is a convenience lock, not a defence against someone with physical access: the power button still restarts the Mac.
 
@@ -137,7 +162,11 @@ Sources/
   GlobalHotKey.swift           the global shortcut
   Access.swift                 Accessibility permission (Input Monitoring as a fallback)
   LoginItem.swift              launch on startup
-  AppSettings.swift            saved colour and shortcut
+  AuditRecorder.swift          camera video and photo capture while locked
+  AuditPlan.swift              picks the best camera format, sizes, folder names, retention (unit-tested)
+  AuditOptionsView.swift       the Options sheet
+  ExceptionShield.m/.h         turns Objective-C exceptions from AVFoundation into errors
+  AppSettings.swift            saved colour, shortcut and audit options
   Shortcut.swift, GuardState.swift   small value types (unit-tested)
   AppController.swift          app delegate: wiring, sleep/wake, alerts
   StatusMenu.swift, MenuBarIcon.swift   menu-bar icon and menu

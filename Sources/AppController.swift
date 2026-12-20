@@ -2,6 +2,8 @@
 // The app delegate: wires the lock, the global shortcut, the menu and the settings window together.
 
 import AppKit
+import AVFoundation
+import ImageIO
 import os.log
 
 private let log = Logger(subsystem: "local.guardian.app", category: "AppController")
@@ -20,10 +22,13 @@ final class AppController: NSObject, NSApplicationDelegate {
     /// GUARDIAN_SELFTEST=<seconds>: lock, re-arm, release by itself, print the result and quit.
     private var selfTestSeconds: Double? { environment["GUARDIAN_SELFTEST"].flatMap(Double.init) }
 
+    /// GUARDIAN_AUDIT_TEST=<seconds>: record that long (no input lock) into GUARDIAN_AUDIT_FOLDER, then print what was written.
+    private var auditTestSeconds: Double? { environment["GUARDIAN_AUDIT_TEST"].flatMap(Double.init) }
+
     // MARK: – Launch and quit
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if !isPreview && selfTestSeconds == nil { quitOtherInstances() }
+        if !isPreview && selfTestSeconds == nil && auditTestSeconds == nil { quitOtherInstances() }
 
         menu = StatusMenu(lock: lock, actions: self)
         lock.onChange = { [weak self] _ in self?.menu.refresh() }
@@ -35,11 +40,13 @@ final class AppController: NSObject, NSApplicationDelegate {
             self, selector: #selector(systemDidWake), name: NSWorkspace.didWakeNotification, object: nil)
 
         lock.syncAccess()
-        if !Access.accessibility && !isPreview { showAccessAlert(accessibility: true) }
+        if !Access.accessibility && !isPreview && auditTestSeconds == nil { showAccessAlert(accessibility: true) }
 
         NSApp.setActivationPolicy(.regular)     // shows up in Force Quit
         log.info("Ready. Shortcut: \(AppSettings.lockShortcut.label)")
+        if isPreview { openSettings() }          // previews have no Dock click to reopen the window
         if let seconds = selfTestSeconds { runSelfTest(seconds: seconds) }
+        if let seconds = auditTestSeconds { runAuditTest(seconds: seconds) }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -50,6 +57,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         lock.release()
         hotKey.release()
+        AuditRecorder.shared.end(wait: true)
         KeepAwake.shared.end(wait: true)
     }
 
@@ -96,6 +104,14 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     // MARK: – Windows
 
+    /// Opens the folder with the latest (or all) audit recordings.
+    @objc func showRecordings() {
+        let root = AppSettings.auditFolder
+        let target = AuditRecorder.shared.lastFolder.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } ?? root
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(target)
+    }
+
     private func showSettings(recordShortcut: Bool) {
         let controller = settings ?? SettingsWindowController()
         settings = controller
@@ -106,6 +122,65 @@ final class AppController: NSObject, NSApplicationDelegate {
     }
 
     // MARK: – Self-test
+
+    // MARK: – Audit recording test
+
+    private func runAuditTest(seconds: Double) {
+        func say(_ text: String) { print("audittest: \(text)"); fflush(stdout) }
+        let folder = environment["GUARDIAN_AUDIT_FOLDER"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("guardian-audit-test", isDirectory: true)
+        var cfg = AuditConfig.current()
+        cfg.enabled = true
+        cfg.folder = folder
+        if let q = environment["GUARDIAN_AUDIT_VIDEO"].flatMap(VideoQuality.init(rawValue:)) { cfg.videoQuality = q }
+        if let q = environment["GUARDIAN_AUDIT_PHOTO"].flatMap(SnapshotQuality.init(rawValue:)) { cfg.snapshotQuality = q }
+        say("video=\(cfg.videoQuality.rawValue) photo=\(cfg.snapshotQuality.rawValue) camera=\(CaptureAccess.camera.rawValue)")
+
+        showSettings(recordShortcut: false)     // a frontmost window, so macOS shows its prompt at once
+        CaptureAccess.requestCamera {
+            say("camera allowed=\(CaptureAccess.cameraGranted)")
+            guard CaptureAccess.cameraGranted else { say("stopped: camera not allowed"); exit(2) }
+            AuditRecorder.shared.begin(using: cfg)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { AuditRecorder.shared.snapshot() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { AuditRecorder.shared.snapshot() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+                AuditRecorder.shared.end(wait: true)
+                self.describeAuditFiles(in: folder, say: say)
+                exit(0)
+            }
+        }
+    }
+
+    /// Prints file facts only (sizes, formats). It never opens or shows the picture itself.
+    private func describeAuditFiles(in root: URL, say: (String) -> Void) {
+        let fm = FileManager.default
+        guard let newest = (try? fm.contentsOfDirectory(atPath: root.path))?.filter({ $0.hasPrefix(AuditPlan.folderPrefix) }).sorted().last else {
+            return say("no recording folder was created")
+        }
+        let dir = root.appendingPathComponent(newest, isDirectory: true)
+        for name in ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).sorted() {
+            let url = dir.appendingPathComponent(name)
+            let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            if name.hasSuffix(".mov") {
+                let asset = AVURLAsset(url: url)
+                let seconds = CMTimeGetSeconds(asset.duration)
+                say("\(name): \(bytes) bytes, \(String(format: "%.1f", seconds)) s, \(String(format: "%.2f", seconds > 0 ? Double(bytes) / seconds * 60 / 1_000_000 : 0)) MB per minute")
+                for track in asset.tracks {
+                    guard let desc = (track.formatDescriptions.first as! CMFormatDescription?) else { continue }
+                    let code = CMFormatDescriptionGetMediaSubType(desc)
+                    let fourcc = String((0..<4).map { Character(UnicodeScalar(UInt8((code >> UInt32(24 - 8 * $0)) & 0xff))) })
+                    if track.mediaType == .video {
+                        say("  video \(fourcc) \(Int(track.naturalSize.width))x\(Int(track.naturalSize.height)) @ \(String(format: "%.1f", track.nominalFrameRate)) fps, \(Int(track.estimatedDataRate / 1000)) kbps")
+                    }
+                }
+            } else if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
+                say("\(name): \(bytes) bytes, \(props[kCGImagePropertyPixelWidth] ?? "?")x\(props[kCGImagePropertyPixelHeight] ?? "?")")
+            } else {
+                say("\(name): \(bytes) bytes")
+            }
+        }
+    }
 
     /// Locks, re-arms halfway and releases at the end without needing Touch ID, so the lock core can
     /// be checked on a real Mac. Input is blocked for the whole duration, so keep it short.
