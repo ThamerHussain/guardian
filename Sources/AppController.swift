@@ -27,7 +27,31 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     // MARK: – Launch and quit
 
+    /// The standard Guardian and Window menus. Without them, ⌘W, ⌘M and ⌘Q do nothing in the window.
+    private func installMainMenu() {
+        let main = NSMenu()
+
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu(title: "Guardian")
+        appMenu.addItem(NSMenuItem(title: "Hide Guardian", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
+        appMenu.addItem(.separator())
+        appMenu.addItem(NSMenuItem(title: "Quit Guardian", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        appItem.submenu = appMenu
+        main.addItem(appItem)
+
+        let windowItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
+        windowMenu.addItem(NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        windowItem.submenu = windowMenu
+        main.addItem(windowItem)
+
+        NSApp.mainMenu = main
+        NSApp.windowsMenu = windowMenu
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        installMainMenu()
         if !isPreview && selfTestSeconds == nil && auditTestSeconds == nil { quitOtherInstances() }
 
         menu = StatusMenu(lock: lock, actions: self)
