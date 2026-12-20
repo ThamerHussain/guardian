@@ -89,6 +89,7 @@ First run:
 | Action | How |
 |---|---|
 | Lock | Click the lock in the window, press the shortcut (default `⌃⌥⌘Z`), or use the menu bar |
+| Window | ⌘W closes the window and Guardian keeps running in the menu bar. Quit with the Quit button or ⌘Q. |
 | Unlock | Press any key or click, then touch the sensor |
 | Change the shortcut | **Change** next to Shortcut (conflicts are rejected, the old shortcut is kept) |
 
