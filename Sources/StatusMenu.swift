@@ -28,10 +28,11 @@ final class StatusMenu {
 
         if state == .needsAccess {
             menu.addItem(.separator())
-            if lock.inputMonitoringNeeded {
-                menu.addItem(action("⚠️ Allow Input Monitoring Access…", #selector(AppController.grantInputMonitoring)))
-            } else {
+            if !Access.accessibility {
                 menu.addItem(action("⚠️ Allow Accessibility Access…", #selector(AppController.grantAccessibility)))
+            }
+            if !Access.inputMonitoring {
+                menu.addItem(action("⚠️ Allow Input Monitoring Access…", #selector(AppController.grantInputMonitoring)))
             }
         }
 

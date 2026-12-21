@@ -58,20 +58,15 @@ final class LockController {
         }
     }
 
-    /// Set when the tap failed although Accessibility is on. Then macOS wants Input Monitoring too.
-    private(set) var inputMonitoringNeeded = false
-
     func lock() throws {
         state = .switching
         do {
             try blocker.start()
         } catch {
             state = .needsAccess
-            // Accessibility is the usual cause. If it is on and the tap still fails, Input Monitoring is the other one.
-            inputMonitoringNeeded = Access.accessibility
+            // Accessibility first. If it is on and the tap still fails, Input Monitoring is the other one.
             throw Access.accessibility ? LockError.inputMonitoringMissing : LockError.accessibilityMissing
         }
-        inputMonitoringNeeded = false
         state = .locked
     }
 
@@ -106,6 +101,6 @@ final class LockController {
     /// Keeps ready / needs-access in step with the real permissions. Leaves a lock alone.
     func syncAccess() {
         guard !state.isLocked, state != .switching else { return }
-        state = Access.accessibility ? .ready : .needsAccess
+        state = Access.allGranted ? .ready : .needsAccess
     }
 }

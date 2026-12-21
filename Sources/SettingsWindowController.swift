@@ -67,7 +67,7 @@ private struct SettingsView: View {
     private var accent: Color { style.color }
     private var accent2: Color { style.companion }
 
-    private var needsSetup: Bool { !vm.axGranted }
+    private var needsSetup: Bool { !vm.axGranted || !vm.imGranted }
 
     /// Locked looks the same colour family, just brighter, so the whole UI follows the accent.
     private var tint: Color { accent }
@@ -83,8 +83,9 @@ private struct SettingsView: View {
 
     private var stateDetail: String {
         if vm.isLocked { return "Press any key, then use Touch ID." }
-        if needsSetup { return "Allow Guardian in Accessibility to enable locking." }
-        if vm.imMissing { return "Also allow Input Monitoring, then lock again." }
+        if !vm.axGranted && !vm.imGranted { return "Allow Accessibility and Input Monitoring to enable locking." }
+        if !vm.axGranted { return "Allow Guardian in Accessibility to enable locking." }
+        if !vm.imGranted { return "Allow Guardian in Input Monitoring to enable locking." }
         return "Click the lock, or use the shortcut."
     }
 
@@ -170,7 +171,6 @@ private struct SettingsView: View {
 
             VStack(spacing: 12) {
                 if needsSetup { permissions }
-                if vm.imMissing && !needsSetup { inputMonitoringRow }
                 shortcut
                 Divider().overlay(accent.opacity(0.16))
                 OptionRow(title: "Launch on startup", isOn: $vm.launchAtLogin)
@@ -203,12 +203,7 @@ private struct SettingsView: View {
                 Access.openAccessibilityPane()
             }
             Divider().overlay(accent.opacity(0.16))
-        }
-    }
-
-    private var inputMonitoringRow: some View {
-        VStack(spacing: 10) {
-            PermissionRow(title: "Input Monitoring", granted: false) { vm.grantInputMonitoring() }
+            PermissionRow(title: "Input Monitoring", granted: vm.imGranted) { vm.grantInputMonitoring() }
             Divider().overlay(accent.opacity(0.16))
         }
     }
@@ -262,7 +257,7 @@ private struct SettingsView: View {
         }
     }
 
-    private var allPermissionsGranted: Bool { !needsSetup && !vm.imMissing && !(vm.needsCamera && !vm.cameraGranted) }
+    private var allPermissionsGranted: Bool { !needsSetup && !(vm.needsCamera && !vm.cameraGranted) }
 
     private var footer: some View {
         HStack(alignment: .center) {

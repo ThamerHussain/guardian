@@ -64,7 +64,10 @@ final class AppController: NSObject, NSApplicationDelegate {
             self, selector: #selector(systemDidWake), name: NSWorkspace.didWakeNotification, object: nil)
 
         lock.syncAccess()
-        if !Access.accessibility && !isPreview && auditTestSeconds == nil { showAccessAlert(accessibility: true) }
+        if !isPreview && auditTestSeconds == nil {
+            if !Access.accessibility { showAccessAlert(accessibility: true) }
+            else if !Access.inputMonitoring { showAccessAlert(accessibility: false) }
+        }
 
         NSApp.setActivationPolicy(.regular)     // shows up in Force Quit
         log.info("Ready. Shortcut: \(AppSettings.lockShortcut.label)")
@@ -215,7 +218,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             report("FAIL could not lock: \(error.localizedDescription)")
             exit(2)
         }
-        report("locked, state=\(lock.state.title), accessibility=\(Access.accessibility)")
+        report("locked, state=\(lock.state.title), accessibility=\(Access.accessibility), inputMonitoring=\(Access.inputMonitoring)")
         // Inject an F13 press at the HID layer; a working lock must swallow it.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [self] in
             let before = self.lock.droppedEvents

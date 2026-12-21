@@ -78,7 +78,7 @@ The app is not notarized, so on another Mac the first launch needs right-click �
 
 First run:
 
-1. Click **Grant** next to Accessibility and switch Guardian on (System Settings → Privacy & Security → Accessibility). Guardian adds itself to the list, so there is no need to add it with the + button. The window shows "Permission granted" when done.
+1. Click **Grant** next to Accessibility and next to Input Monitoring, and switch Guardian on in each (System Settings → Privacy & Security). Guardian adds itself to both lists, so there is no need to add it with the + button. If a row stays red after you switch it on, quit and reopen Guardian. The window shows "Permission granted" when both are done.
 2. Allow the **Amphetamine** automation prompt the first time you lock (optional).
 3. Flip **Launch on startup** so it's ready after every restart.
 
@@ -148,7 +148,7 @@ Touch ID runs in the Secure Enclave, so it works even though the event tap is bl
 
 ## Security notes
 
-- Needs **Accessibility** (and, only if macOS refuses without it, Input Monitoring: Guardian then shows an Input Monitoring row with a Grant button) and runs unsandboxed (an active event tap can't be sandboxed). Camera access is requested only if you turn Audit recording on. Guardian never asks for the microphone. Read the source before granting any of them, and build it yourself rather than running a binary from somewhere else.
+- Needs **Accessibility** and **Input Monitoring** (the window lists both at first launch, each with a Grant button) and runs unsandboxed (an active event tap can't be sandboxed). Camera access is requested only if you turn Audit recording on. Guardian never asks for the microphone. Read the source before granting any of them, and build it yourself rather than running a binary from somewhere else.
 - The app is not notarized. It is ad-hoc signed unless you provide your own certificate in `.signing-identity`.
 - This is a convenience lock, not a defence against someone with physical access: the power button still restarts the Mac.
 
@@ -161,7 +161,7 @@ Sources/
   UnlockAuthenticator.swift    Touch ID, with a password fallback
   KeepAwake.swift              Amphetamine session or a system power assertion
   GlobalHotKey.swift           the global shortcut
-  Access.swift                 Accessibility permission (Input Monitoring as a fallback)
+  Access.swift                 Accessibility and Input Monitoring permissions
   LoginItem.swift              launch on startup
   AuditRecorder.swift          camera video and photo capture while locked
   AuditPlan.swift              picks the best camera format, sizes, folder names, retention (unit-tested)

@@ -11,8 +11,7 @@ final class SettingsViewModel: ObservableObject {
     // MARK: – Permissions and lock state
 
     @Published var axGranted = Access.accessibility
-    /// True after a lock attempt failed because macOS also wants Input Monitoring, until it is granted.
-    @Published var imMissing = false
+    @Published var imGranted = Access.inputMonitoring
     @Published var isLocked = false
 
     // MARK: – Accent colour (saved as you change it)
@@ -165,13 +164,12 @@ final class SettingsViewModel: ObservableObject {
     func refreshLive() {
         let ax = Access.accessibility
         if axGranted != ax { axGranted = ax }
+        let im = Access.inputMonitoring
+        if imGranted != im { imGranted = im }
         refreshCapture()
         if let lock = app?.lock {
             lock.syncAccess()
             if isLocked != lock.state.isLocked { isLocked = lock.state.isLocked }
-            let forced = ProcessInfo.processInfo.environment["GUARDIAN_PREVIEW"] == "im"
-            let missing = forced || (lock.inputMonitoringNeeded && !Access.inputMonitoring)
-            if imMissing != missing { imMissing = missing }
         }
         syncLogin()
         applyPreview()
@@ -253,16 +251,19 @@ final class SettingsViewModel: ObservableObject {
         guard let preview = ProcessInfo.processInfo.environment["GUARDIAN_PREVIEW"] else { return }
         if preview == "setup" {
             axGranted = false
+            imGranted = false
         } else if preview == "audit" {
             axGranted = true
+            imGranted = true
             previewing = true
             auditEnabled = true
             cameraGranted = true
         } else if preview == "im" {
             axGranted = true
-            imMissing = true
+            imGranted = false
         } else if ["locked", "ready", "picker", "record"].contains(preview) {
             axGranted = true
+            imGranted = true
             if preview == "locked" { isLocked = true }
         }
     }
