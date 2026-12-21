@@ -1,6 +1,6 @@
 cask "guardian" do
-  version "1.1.2"
-  sha256 "06a2e8acf391d4cf4286def26aae1f98c3670650279754fad92f3e3cefaea1f7"
+  version "1.1.3"
+  sha256 "6b9c761764c50986d6035743769c233978a0ae671b0a78a97e129c6ae6fce97c"
 
   url "https://github.com/ThamerHussain/guardian/releases/download/v#{version}/Guardian.dmg"
   name "Guardian"
