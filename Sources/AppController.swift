@@ -15,6 +15,9 @@ final class AppController: NSObject, NSApplicationDelegate {
     private let hotKey = GlobalHotKey()
     private(set) var menu: StatusMenu!
     private var settings: SettingsWindowController?
+    /// Re-checks the permissions while any are missing, so the menu-bar icon
+    /// flips to the padlock as soon as the last one is granted, with no window open.
+    private var accessWatcher: Timer?
 
     private let environment = ProcessInfo.processInfo.environment
     /// Screenshot helper: any GUARDIAN_PREVIEW value skips the permission alert.
@@ -55,15 +58,21 @@ final class AppController: NSObject, NSApplicationDelegate {
         if !isPreview && selfTestSeconds == nil && auditTestSeconds == nil { quitOtherInstances() }
 
         menu = StatusMenu(lock: lock, actions: self)
-        lock.onChange = { [weak self] _ in self?.menu.refresh() }
+        lock.onChange = { [weak self] _ in
+            self?.menu.refresh()
+            self?.watchAccessIfNeeded()
+        }
 
         hotKey.onPress = { [weak self] in self?.toggleLock() }
         hotKey.bind(AppSettings.lockShortcut)
 
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(systemDidWake), name: NSWorkspace.didWakeNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appDidBecomeActive), name: NSApplication.didBecomeActiveNotification, object: nil)
 
         lock.syncAccess()
+        watchAccessIfNeeded()
         if !isPreview && auditTestSeconds == nil {
             if !Access.accessibility { showAccessAlert(accessibility: true) }
             else if !Access.inputMonitoring { showAccessAlert(accessibility: false) }
@@ -243,6 +252,22 @@ final class AppController: NSObject, NSApplicationDelegate {
     // MARK: – System events
 
     @objc private func systemDidWake() { lock.rearm() }
+
+    /// Coming back from System Settings: check right away instead of waiting for the next tick.
+    @objc private func appDidBecomeActive() { lock.syncAccess() }
+
+    /// Polls once a second while a permission is missing, and stops once all are granted.
+    private func watchAccessIfNeeded() {
+        guard lock.state == .needsAccess else {
+            accessWatcher?.invalidate()
+            accessWatcher = nil
+            return
+        }
+        guard accessWatcher == nil else { return }
+        accessWatcher = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.lock.syncAccess()
+        }
+    }
 
     /// Only one Guardian may run, or two taps would fight over the same input.
     private func quitOtherInstances() {
