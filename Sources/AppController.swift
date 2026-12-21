@@ -73,15 +73,18 @@ final class AppController: NSObject, NSApplicationDelegate {
 
         lock.syncAccess()
         watchAccessIfNeeded()
+
+        NSApp.setActivationPolicy(.regular)     // shows up in Force Quit
+        let quietRun = selfTestSeconds != nil || auditTestSeconds != nil
+        if isPreview || (!quietRun && !AppSettings.startMinimized) { openSettings() }
+
         if !isPreview && auditTestSeconds == nil {
             if !Access.accessibility { showAccessAlert(accessibility: true) }
             else if !Access.inputMonitoring { showAccessAlert(accessibility: false) }
         }
 
-        NSApp.setActivationPolicy(.regular)     // shows up in Force Quit
         log.info("Ready. Shortcut: \(AppSettings.lockShortcut.label)")
-        if isPreview { openSettings() }
-        if environment["GUARDIAN_PREVIEW"] == "alert" { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.showAccessAlert(accessibility: false) } }          // previews have no Dock click to reopen the window
+        if environment["GUARDIAN_PREVIEW"] == "alert" { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.showAccessAlert(accessibility: false) } }
         if let seconds = selfTestSeconds { runSelfTest(seconds: seconds) }
         if let seconds = auditTestSeconds { runAuditTest(seconds: seconds) }
     }

@@ -39,7 +39,7 @@ Good for: cleaning the keyboard, a curious cat or toddler, a long job you want t
 | **Sleep/wake safe** | The lock is re-armed with the same mode after the Mac wakes. |
 | **Audit recording** | Optional and off by default. While locked, records the camera and takes a full-size photo on every unlock attempt, all saved on this Mac. See [Audit recording](#audit-recording). |
 | **Your colour** | The accent colour is yours to pick from the dot in the window corner. |
-| **Tiny UI** | One window: a big lock, the shortcut, Launch on startup and the audit switch. It is always sized to fit what it shows. Static, so it uses no CPU when idle. The menu-bar padlock matches your other menu-bar icons while unlocked (open, white or black). It swings shut and turns red when you lock. |
+| **Tiny UI** | One window: a big lock, the shortcut, Launch on startup, Start minimized and the audit switch. It is always sized to fit what it shows. Static, so it uses no CPU when idle. The menu-bar padlock matches your other menu-bar icons while unlocked (open, white or black). It swings shut and turns red when you lock. |
 | **Private by design** | No network code, no updater, no telemetry. Key codes are compared, never stored. |
 
 ## Install
@@ -89,7 +89,7 @@ First run:
 | Action | How |
 |---|---|
 | Lock | Click the lock in the window, press the shortcut (default `⌃⌥⌘Z`), or use the menu bar |
-| Window | ⌘W closes the window and Guardian keeps running in the menu bar. Quit with the Quit button or ⌘Q. |
+| Window | ⌘W closes the window and Guardian keeps running in the menu bar. Quit with the Quit button or ⌘Q. Opening Guardian shows this window; turn on **Start minimized** to keep it in the menu bar until you ask for it. |
 | Unlock | Press any key or click, then touch the sensor |
 | Change the shortcut | **Change** next to Shortcut (conflicts are rejected, the old shortcut is kept) |
 

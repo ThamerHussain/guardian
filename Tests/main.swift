@@ -87,6 +87,7 @@ check(AuditPlan.photoFileName(attempt: 3, ext: "heic") == "attempt-03.heic", "ph
 let big = CameraFormat(width: 1760, height: 1328, fps: 30)
 check(AuditPlan.videoMBPerMinute(big, quality: .highest) > AuditPlan.videoMBPerMinute(big, quality: .low), "better quality means bigger files")
 check(AppSettings.auditEnabled == false || ProcessInfo.processInfo.environment["GUARDIAN_TEST_KEEP_PREFS"] != nil, "audit recording is off by default")
+check(AppSettings.startMinimized == false || ProcessInfo.processInfo.environment["GUARDIAN_TEST_KEEP_PREFS"] != nil, "start minimized is off by default")
 check(AppSettings.auditVideoQuality == .highest && AppSettings.auditSnapshotQuality == .highest, "all qualities default to the highest")
 check(AppSettings.auditFolder.path.hasSuffix("Movies/Guardian"), "default recordings folder is ~/Movies/Guardian")
 AppSettings.auditVideoQuality = .standard

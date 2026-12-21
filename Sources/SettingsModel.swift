@@ -135,6 +135,15 @@ final class SettingsViewModel: ObservableObject {
 
     var stagedLabel: String? { stagedShortcut?.label }
 
+    // MARK: – Start minimized
+
+    @Published var startMinimized = AppSettings.startMinimized {
+        didSet {
+            guard !previewing, startMinimized != oldValue else { return }
+            AppSettings.startMinimized = startMinimized
+        }
+    }
+
     // MARK: – Launch on startup
 
     @Published var loginNeedsApproval = false

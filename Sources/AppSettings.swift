@@ -51,6 +51,14 @@ enum AppSettings {
         }
     }
 
+    // MARK: – Launch
+
+    /// Off by default: opening Guardian shows its window. On: it starts in the menu bar only.
+    static var startMinimized: Bool {
+        get { flag(Key.startMinimized, default: false) }
+        set { defaults.set(newValue, forKey: Key.startMinimized) }
+    }
+
     // MARK: – Audit recording (all off by default; nothing is recorded until the user turns it on)
 
     static var auditEnabled: Bool {
@@ -101,6 +109,7 @@ enum AppSettings {
         static let shortcutMods = "lockShortcutMods"
         static let oldShortcutCode = "keyboardUnlockKeyCode"
         static let oldShortcutMods = "keyboardUnlockKeyMods"
+        static let startMinimized = "startMinimized"
         static let auditEnabled = "auditEnabled"
         static let auditVideo = "auditVideo"
         static let auditVideoQuality = "auditVideoQuality"

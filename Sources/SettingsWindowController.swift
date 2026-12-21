@@ -175,6 +175,8 @@ private struct SettingsView: View {
                 Divider().overlay(accent.opacity(0.16))
                 OptionRow(title: "Launch on startup", isOn: $vm.launchAtLogin)
                 Divider().overlay(accent.opacity(0.16))
+                OptionRow(title: "Start minimized", isOn: $vm.startMinimized)
+                Divider().overlay(accent.opacity(0.16))
                 auditRow(measuring: measuring)
                 if vm.loginNeedsApproval {
                     HStack(spacing: 8) {
