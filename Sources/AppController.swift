@@ -68,7 +68,8 @@ final class AppController: NSObject, NSApplicationDelegate {
 
         NSApp.setActivationPolicy(.regular)     // shows up in Force Quit
         log.info("Ready. Shortcut: \(AppSettings.lockShortcut.label)")
-        if isPreview { openSettings() }          // previews have no Dock click to reopen the window
+        if isPreview { openSettings() }
+        if environment["GUARDIAN_PREVIEW"] == "alert" { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.showAccessAlert(accessibility: false) } }          // previews have no Dock click to reopen the window
         if let seconds = selfTestSeconds { runSelfTest(seconds: seconds) }
         if let seconds = auditTestSeconds { runAuditTest(seconds: seconds) }
     }
@@ -270,9 +271,32 @@ final class AppController: NSObject, NSApplicationDelegate {
         makeAlert(style: .critical, text: message).runModal()
     }
 
+    /// The app icon as a concrete bitmap. Loading the .icns lazily inside an alert once showed a blank
+    /// document on a fresh install, so the PNG (or .icns) is decoded and rasterised up front.
+    private static let alertIcon: NSImage? = {
+        let urls = [Bundle.main.url(forResource: "AppIcon", withExtension: "png"),
+                    Bundle.main.url(forResource: "AppIcon", withExtension: "icns")].compactMap { $0 }
+        let side = 256
+        for url in urls {
+            guard let source = NSImage(contentsOf: url), source.isValid,
+                  let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side,
+                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+                  let context = NSGraphicsContext(bitmapImageRep: rep) else { continue }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            source.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+            NSGraphicsContext.restoreGraphicsState()
+            let icon = NSImage(size: NSSize(width: 128, height: 128))
+            icon.addRepresentation(rep)
+            return icon
+        }
+        return NSApp.applicationIconImage
+    }()
+
     private func makeAlert(style: NSAlert.Style, text: String) -> NSAlert {
         let alert = NSAlert()
-        if let path = Bundle.main.path(forResource: "AppIcon", ofType: "icns") { alert.icon = NSImage(contentsOfFile: path) }
+        alert.icon = Self.alertIcon
         alert.informativeText = text
         alert.alertStyle = style
         NSApp.activate(ignoringOtherApps: true)

@@ -83,7 +83,9 @@ private struct SettingsView: View {
 
     private var stateDetail: String {
         if vm.isLocked { return "Press any key, then use Touch ID." }
-        return needsSetup ? "Allow Guardian in Accessibility to enable locking." : "Click the lock, or use the shortcut."
+        if needsSetup { return "Allow Guardian in Accessibility to enable locking." }
+        if vm.imMissing { return "Also allow Input Monitoring, then lock again." }
+        return "Click the lock, or use the shortcut."
     }
 
     var body: some View {
@@ -168,6 +170,7 @@ private struct SettingsView: View {
 
             VStack(spacing: 12) {
                 if needsSetup { permissions }
+                if vm.imMissing && !needsSetup { inputMonitoringRow }
                 shortcut
                 Divider().overlay(accent.opacity(0.16))
                 OptionRow(title: "Launch on startup", isOn: $vm.launchAtLogin)
@@ -199,6 +202,13 @@ private struct SettingsView: View {
                 Access.promptAccessibility()
                 Access.openAccessibilityPane()
             }
+            Divider().overlay(accent.opacity(0.16))
+        }
+    }
+
+    private var inputMonitoringRow: some View {
+        VStack(spacing: 10) {
+            PermissionRow(title: "Input Monitoring", granted: false) { vm.grantInputMonitoring() }
             Divider().overlay(accent.opacity(0.16))
         }
     }
@@ -252,7 +262,7 @@ private struct SettingsView: View {
         }
     }
 
-    private var allPermissionsGranted: Bool { !needsSetup && !(vm.needsCamera && !vm.cameraGranted) }
+    private var allPermissionsGranted: Bool { !needsSetup && !vm.imMissing && !(vm.needsCamera && !vm.cameraGranted) }
 
     private var footer: some View {
         HStack(alignment: .center) {
@@ -291,6 +301,8 @@ private struct WindowFit: NSViewRepresentable {
         /// The height the user dragged the window to. Nil means the window simply follows what the content needs.
         var userHeight: CGFloat?
         var animating = false
+        /// Counts the animations we start, so an older one finishing cannot clear the flag of a newer one.
+        var animation = 0
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> NSView { AttachNotifyingView() }
@@ -313,7 +325,8 @@ private struct WindowFit: NSViewRepresentable {
             let titleBar = max(0, window.frame.height - window.contentLayoutRect.height)
             let needed = minHeight + titleBar
             (window.delegate as? WindowMinimum)?.minSize = NSSize(width: 380, height: needed)
-            guard !window.inLiveResize else { return }
+            // macOS reports a live resize while our own resize animation runs, so only a real drag is skipped.
+            guard coordinator.animating || !window.inLiveResize else { return }
 
             let current = window.contentRect(forFrameRect: window.frame).height
             let firstTime = coordinator.lastSet == nil
@@ -333,12 +346,14 @@ private struct WindowFit: NSViewRepresentable {
             guard !firstTime else { window.setFrame(frame, display: true); return }
 
             coordinator.animating = true
+            coordinator.animation += 1
+            let id = coordinator.animation
             NSAnimationContext.runAnimationGroup({ context in
                 context.duration = 0.3
                 context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 window.animator().setFrame(frame, display: true)
             }, completionHandler: {
-                coordinator.animating = false
+                if coordinator.animation == id { coordinator.animating = false }
             })
         }
         (view as? AttachNotifyingView)?.onAttach = apply

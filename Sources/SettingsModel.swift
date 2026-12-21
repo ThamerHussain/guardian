@@ -11,6 +11,8 @@ final class SettingsViewModel: ObservableObject {
     // MARK: – Permissions and lock state
 
     @Published var axGranted = Access.accessibility
+    /// True after a lock attempt failed because macOS also wants Input Monitoring, until it is granted.
+    @Published var imMissing = false
     @Published var isLocked = false
 
     // MARK: – Accent colour (saved as you change it)
@@ -108,6 +110,8 @@ final class SettingsViewModel: ObservableObject {
 
     func showRecordings() { app?.showRecordings() }
 
+    func grantInputMonitoring() { app?.grantInputMonitoring() }
+
     func chooseFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -165,6 +169,9 @@ final class SettingsViewModel: ObservableObject {
         if let lock = app?.lock {
             lock.syncAccess()
             if isLocked != lock.state.isLocked { isLocked = lock.state.isLocked }
+            let forced = ProcessInfo.processInfo.environment["GUARDIAN_PREVIEW"] == "im"
+            let missing = forced || (lock.inputMonitoringNeeded && !Access.inputMonitoring)
+            if imMissing != missing { imMissing = missing }
         }
         syncLogin()
         applyPreview()
@@ -241,7 +248,7 @@ final class SettingsViewModel: ObservableObject {
 
     // MARK: – Screenshot helper
 
-    /// GUARDIAN_PREVIEW=locked|ready|picker|record|setup shows that look without locking or needing permissions.
+    /// GUARDIAN_PREVIEW=locked|ready|picker|record|setup|im shows that look without locking or needing permissions.
     private func applyPreview() {
         guard let preview = ProcessInfo.processInfo.environment["GUARDIAN_PREVIEW"] else { return }
         if preview == "setup" {
@@ -251,6 +258,9 @@ final class SettingsViewModel: ObservableObject {
             previewing = true
             auditEnabled = true
             cameraGranted = true
+        } else if preview == "im" {
+            axGranted = true
+            imMissing = true
         } else if ["locked", "ready", "picker", "record"].contains(preview) {
             axGranted = true
             if preview == "locked" { isLocked = true }

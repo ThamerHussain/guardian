@@ -148,7 +148,7 @@ Touch ID runs in the Secure Enclave, so it works even though the event tap is bl
 
 ## Security notes
 
-- Needs **Accessibility** (and, only if macOS refuses without it, Input Monitoring) and runs unsandboxed (an active event tap can't be sandboxed). Camera access is requested only if you turn Audit recording on. Guardian never asks for the microphone. Read the source before granting any of them, and build it yourself rather than running a binary from somewhere else.
+- Needs **Accessibility** (and, only if macOS refuses without it, Input Monitoring: Guardian then shows an Input Monitoring row with a Grant button) and runs unsandboxed (an active event tap can't be sandboxed). Camera access is requested only if you turn Audit recording on. Guardian never asks for the microphone. Read the source before granting any of them, and build it yourself rather than running a binary from somewhere else.
 - The app is not notarized. It is ad-hoc signed unless you provide your own certificate in `.signing-identity`.
 - This is a convenience lock, not a defence against someone with physical access: the power button still restarts the Mac.
 
