@@ -83,7 +83,7 @@ rm -f "$SHIELD_OBJ"
 echo "▶  Copying resources…"
 cp "$RES/Info.plist" "$CONTENTS/Info.plist"
 
-plutil -replace CFBundleShortVersionString -string "${APP_VERSION:-1.1.2}" "$CONTENTS/Info.plist"
+plutil -replace CFBundleShortVersionString -string "${APP_VERSION:-1.1.3}" "$CONTENTS/Info.plist"
 
 if [[ -f "$RES/AppIcon.icns" ]]; then
   cp "$RES/AppIcon.icns" "$CONTENTS/Resources/AppIcon.icns"
